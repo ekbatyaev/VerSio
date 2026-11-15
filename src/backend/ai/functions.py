@@ -10,6 +10,8 @@ from src.backend.ai.agents.segmentor.functions import cut_chapter_into_parts
 Processor = Callable[[Book, str, str, float], Awaitable[Book]]
 PROCESSORS: dict[str, Processor] = {}
 
+chapter_segmentor_semaphore = asyncio.Semaphore(settings.max_chapter_segmentor_workers)
+
 
 class ProcessingError(Exception):
     """Файл не удалось обработать."""
@@ -34,20 +36,25 @@ async def _process_epub(
     language_to_translate: str,
     temperature: float,
 ) -> EpubBook:
-    for chapter in book.chapters:
+    n = len(book.chapters)
+    done_chapters = 0
+
+    async def process_chapter(i: int, chapter) -> None:
+        nonlocal done_chapters
+        logger.info(f"Старт обработки {i} из {n} частей документа")
         body: str = chapter.body()
 
         tags_result: EpubBodyTagsHiding = await process_tags(body)
         restored_body = restore_tags(tags_result)
         if restored_body != body:
             logger.warning(
-                f"Разметка в файле была заменена.\nСобранная версия:\n{restored_body}Оригинальная версия:\n{body}"
+                f"Разметка в файле была заменена (глава {i}).\n"
+                f"Собранная версия:\n{restored_body}Оригинальная версия:\n{body}"
             )
-
-        # Собираем метаданные о главе, делим ее на более мелкие кусочки для осмысленного перевода
-        batches_to_translate: list[TranslateBatch] = await cut_chapter_into_parts(
-            tags_result.text_segments, settings.llm_max_chapter_segmentor_tokens
-        )
+        async with chapter_segmentor_semaphore:
+            batches_to_translate: list[TranslateBatch] = await cut_chapter_into_parts(
+                tags_result.text_segments, settings.llm_max_chapter_segmentor_tokens
+            )
 
         await translate_text(
             batches=batches_to_translate,
@@ -58,9 +65,14 @@ async def _process_epub(
         )
 
         new_body = restore_tags(tags_result)
-        # Окончание перевода файла с помощью ИИ
-        # Складываем главы обратно
         chapter.set_body(new_body)
+
+        done_chapters += 1
+        logger.info(f"Глава {i}/{n} полностью готова (завершено глав: {done_chapters}/{n})")
+
+    await asyncio.gather(
+        *(process_chapter(i, chapter) for i, chapter in enumerate(book.chapters, start=1))
+    )
 
     return book
 

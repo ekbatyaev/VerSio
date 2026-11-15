@@ -21,8 +21,8 @@ class Settings(BaseSettings):
     models_path: Path = BASE_DIR / "models"
 
     # Модель: репозиторий, файл и закрепление версии
-    gguf_repo: str = "bartowski/google_gemma-4-26B-A4B-it-GGUF"
-    gguf_file: str = "google_gemma-4-26B-A4B-it-IQ4_XS.gguf"
+    gguf_repo: str = "unsloth/gemma-4-12b-it-GGUF"
+    gguf_file: str = "gemma-4-12b-it-Q8_0.gguf"
     hf_token: str | None = None
 
     # llama-server
@@ -35,14 +35,18 @@ class Settings(BaseSettings):
     # Клиент
     llm_base_url: str = "http://127.0.0.1:8080/v1"
     llm_api_key: str = "none"
-    llm_model_name: str = "gemma-4-26b-a4b"
+    llm_model_name: str = "gemma-4-12b-it-Q8_0"
     llm_timeout: float = 600
 
-    llm_max_chapter_segmentor_tokens: int = 24000
-    llm_max_translator_tokens: int = 14000
+    llm_max_chapter_segmentor_tokens: int = 4500
+    llm_max_translator_tokens: int = 1200
 
     max_characters_text_tag: int = 400
-    max_translator_workers: int = 8
+
+    max_chapter_segmentor_workers: int = 2
+    max_segmentor_workers: int = 4
+    max_translate_workers: int = 6
+
     translator_retries_count: int = 2
 
     @property

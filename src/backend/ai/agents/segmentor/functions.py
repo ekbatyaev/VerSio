@@ -1,10 +1,14 @@
 from src.backend.ai.client import client
 from src.backend.ai.schemas import TextSegment, TranslateBatch
 from src.backend.ai.agents.segmentor.task import cut_pieces
+from src.settings import settings
 import numpy as np
+import asyncio
 import spacy
 
 nlp = spacy.load("ru_core_news_md")  # нужна модель с векторами
+
+segmentor_semaphore = asyncio.Semaphore(settings.max_segmentor_workers)
 
 
 def format_window(segments: list[TextSegment], start: int, end: int) -> str:
@@ -42,11 +46,14 @@ async def cut_chapter_into_parts(
     text = format_window(segments, 0, len(segments))
 
     if await client.count_tokens(text) <= budget:
-        return await cut_pieces(segments_text=text, text_segments=text_segments)
+        async with segmentor_semaphore:
+            return await cut_pieces(segments_text=text, text_segments=segments)
 
     cut = find_best_cut(segments)
-    first = await cut_chapter_into_parts(segments[: cut + 1], budget)
-    second = await cut_chapter_into_parts(segments[cut + 1:], budget)
+    first, second = await asyncio.gather(
+        cut_chapter_into_parts(segments[: cut + 1], budget),
+        cut_chapter_into_parts(segments[cut + 1:], budget)
+    )
     return first + second
 
 
@@ -126,4 +133,4 @@ if __name__ == "__main__":
             tag_name="TEXT[11]", original_text="—\xa0Попытаюсь.", translated_text=None
         ),
     ]
-    asyncio.run(cut_chapter_into_parts(text_segments, 100))
+    print(asyncio.run(cut_chapter_into_parts(text_segments, 1000)))

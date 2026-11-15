@@ -29,7 +29,14 @@ async def _get_translated_book(
 
 
 async def main():
-    print(await _get_translated_book(settings.temp_files_path / "Molot_Vulkana.epub"))
+    print(
+        await _get_translated_book(
+            settings.temp_files_path / "Molot_Vulkana.epub",
+            "Russian",
+            "English",
+    0.4
+        )
+    )
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ from src.backend.ai.schemas import TranslateBatch
 from src.backend.ai.agents.translator.schemas import TranslationStatus
 from src.backend.ai.agents.translator.task import translate_segments
 
-translation_semaphore = asyncio.Semaphore(settings.max_translator_workers)
+translation_semaphore = asyncio.Semaphore(settings.max_translate_workers)
 
 
 async def translate_text(
@@ -16,9 +16,10 @@ async def translate_text(
 ) -> TranslationStatus:
     n = len(batches)
     done_segments = 0
+    done_batches = 0
 
     async def run_batch(batch_number: int, batch: TranslateBatch) -> TranslationStatus:
-        nonlocal done_segments
+        nonlocal done_segments, done_batches
         async with translation_semaphore:
             status = await translate_segments(
                 texts=batch.text_segments,
@@ -30,9 +31,10 @@ async def translate_text(
                 temperature=temperature,
             )
         done_segments += len(batch.text_segments)
+        done_batches += 1
         logger.info(
             f"Батч {batch_number}/{len(batches)}: переведено {status.processed} из {len(batch.text_segments)}, "
-            f"ошибок {status.error}. Обработано всего: {done_segments} из {n}."
+            f"ошибок {status.error}. Обработано всего: {done_batches} из {n}."
         )
         return status
 

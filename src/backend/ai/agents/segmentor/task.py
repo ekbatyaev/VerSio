@@ -51,8 +51,8 @@ def build_cut_schema(allowed: list[str], max_cuts: int) -> dict:
                 "items": {
                     "type": "object",
                     "properties": {
-                        "context": {"type": "string", "maxLength": 400},
-                        "specific": {"type": "string", "maxLength": 400},
+                        "context": {"type": "string", "maxLength": 200},
+                        "specific": {"type": "string", "maxLength": 200},
                         "cut_after_tag": {"type": "string", "enum": allowed},
                     },
                     "required": ["context", "specific", "cut_after_tag"],
@@ -97,6 +97,7 @@ async def cut_pieces(
             guided_json=build_cut_schema(allowed_tags_name, max_cuts),
             user_content=user_content,
             temperature=0.1,
+            port=8081
         )
     except Exception as e:
         logger.exception("Не удалось выбрать разрез")

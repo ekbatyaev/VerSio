@@ -34,7 +34,7 @@ async def main():
             settings.temp_files_path / "Molot_Vulkana.epub",
             "Russian",
             "English",
-    0.4
+            0.4
         )
     )
 

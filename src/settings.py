@@ -18,12 +18,38 @@ class Settings(BaseSettings):
     supported_formats: str
 
     temp_files_path: Path = BASE_DIR / "src" / "backend" / "temp_files"
-    models_path: Path = BASE_DIR / "models"
+    models_path: Path = BASE_DIR / "src" / "backend" / "ai" / "models" / "storage"
 
-    # Модель: репозиторий, файл и закрепление версии
-    gguf_repo: str = "unsloth/gemma-4-12b-it-GGUF"
-    gguf_file: str = "gemma-4-12b-it-Q8_0.gguf"
-    hf_token: str | None = None
+    hf_token: str
+    models_api_key: str
+
+    # SUB MODEL
+    sub_model_repo: str
+    sub_model_file: str
+    sub_model_url: str
+
+    sub_model_alias: str
+
+    sub_model_ctx_size: int = 16384
+    sub_model_parallel: int = 1
+    sub_model_threads: int = 8
+    sub_model_gpu_layers: int = 0
+
+    # MAIN MODEL
+    main_model_repo: str
+    main_model_file: str
+    main_model_url: str
+
+    main_model_alias: str
+
+    main_model_ctx_size: int = 65536
+    main_model_parallel: int = 6
+    main_model_gpu_layers: int = 99
+    main_model_batch_size: int = 4096
+    main_model_ubatch_size: int = 2048
+    main_model_timeout: int = 600
+    main_model_cache_type_k: str = "q8_0"
+    main_model_cache_type_v: str = "q8_0"
 
     # llama-server
     llm_server_bin: str = "/app/llama-server"
@@ -33,9 +59,9 @@ class Settings(BaseSettings):
     llm_extra_args: str = "-ngl 99 -ctk q8_0 -ctv q8_0"
 
     # Клиент
-    llm_base_url: str = "http://127.0.0.1:8080/v1"
+    llm_base_url: str = "http://127.0.0.1:"
     llm_api_key: str = "none"
-    llm_model_name: str = "gemma-4-12b-it-Q8_0"
+    llm_model_name: str = "gemma-4-12b-it-Q4_K_M"
     llm_timeout: float = 600
 
     llm_max_chapter_segmentor_tokens: int = 4500
@@ -43,9 +69,9 @@ class Settings(BaseSettings):
 
     max_characters_text_tag: int = 400
 
-    max_chapter_segmentor_workers: int = 2
-    max_segmentor_workers: int = 4
-    max_translate_workers: int = 6
+    max_chapter_segmentor_workers: int = 1
+    max_segmentor_workers: int = 1
+    max_translate_workers: int = 4
 
     translator_retries_count: int = 2
 

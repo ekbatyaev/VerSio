@@ -7,6 +7,9 @@ import httpx
 from src.settings import settings, logger
 
 
+_CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE | re.MULTILINE)
+
+
 class LLMClientError(Exception):
     """Базовое исключение клиента."""
 
@@ -19,7 +22,31 @@ class LLMResponseParseError(LLMClientError):
     """Ответ модели пришёл, но его не удалось распарсить в ожидаемый формат."""
 
 
-_CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE | re.MULTILINE)
+def web_send_with_retries(func):
+    async def wrapper(self, *args, **kwargs):
+        last_error: Optional[Exception] = None
+
+        for attempt in range(1, self.max_retries + 1):
+            try:
+                return await func(self, *args, **kwargs)
+            except (
+                httpx.TimeoutException,
+                httpx.HTTPError,
+                LLMResponseParseError,
+            ) as exc:
+                last_error = exc
+                logger.warning(
+                    "Попытка %d/%d завершилась ошибкой: %s",
+                    attempt,
+                    self.max_retries,
+                    exc,
+                )
+
+        raise LLMRequestError(
+            f"Превышено количество попыток ({self.max_retries})"
+        ) from last_error
+
+    return wrapper
 
 
 def _extract_json(content: str) -> Any:
@@ -108,90 +135,54 @@ class LLMClient:
             }
         return payload
 
-    async def count_tokens(self, text: str) -> int:
+    @web_send_with_retries
+    async def count_tokens(self, text: str, port: int = 8080) -> int:
         """Считает токены текста токенизатором модели (llama-server /tokenize)."""
-        url = self.api_base.removesuffix("/v1") + "/tokenize"
-        headers = {
-            "Authorization": f"Bearer {self.api_key}",
-            "Content-Type": "application/json",
-        }
         async with httpx.AsyncClient(timeout=60) as http_client:
             response = await http_client.post(
-                url, json={"content": text}, headers=headers
+                f"{self.api_base}{port}/tokenize",
+                json={"content": text},
+                headers=self._headers(),
             )
             response.raise_for_status()
             return len(response.json()["tokens"])
 
+    @web_send_with_retries
     async def send_request(
-        self,
-        user_content: Any,
-        guided_json: Optional[dict] = None,
-        system_prompt: Optional[str] = None,
-        enable_thinking: bool = False,
-        temperature: float = None,
+            self,
+            user_content: Any,
+            guided_json: Optional[dict] = None,
+            system_prompt: Optional[str] = None,
+            enable_thinking: bool = False,
+            temperature: float = None,
+            port: int = 8080,
     ) -> dict:
-        """
-        Отправляет запрос в LLM с retry-логикой и обработкой ошибок.
-
-        user_content: строка или список content-блоков (text/image и т.д.)
-        guided_json: JSON-схема для structured output (опционально)
-        system_prompt: переопределить системный промпт по умолчанию (опционально)
-
-        Возвращает распарсенный JSON-объект из content ответа модели.
-        """
-        url = f"{self.api_base}/chat/completions"
-        headers = self._headers()
+        """Выполняет один запрос к LLM и возвращает JSON из ответа."""
         payload = self._build_payload(
-            user_content, guided_json, system_prompt, enable_thinking, temperature
+            user_content,
+            guided_json,
+            system_prompt,
+            enable_thinking,
+            temperature,
         )
 
-        last_error: Optional[Exception] = None
+        async with httpx.AsyncClient(timeout=self.request_timeout) as client:
+            response = await client.post(
+                f"{self.api_base}{port}/v1/chat/completions",
+                json=payload,
+                headers=self._headers(),
+            )
+            response.raise_for_status()
+            data = response.json()
 
-        async with httpx.AsyncClient(timeout=self.request_timeout) as http_client:
-            for attempt in range(1, self.max_retries + 1):
-                try:
-                    response = await http_client.post(
-                        url, json=payload, headers=headers
-                    )
-                    response.raise_for_status()
+        try:
+            content = data["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise LLMResponseParseError(
+                f"Неожиданная структура ответа: {data}"
+            ) from exc
 
-                    data = response.json()
-
-                    try:
-                        content = data["choices"][0]["message"]["content"]
-                    except (KeyError, IndexError, TypeError) as e:
-                        raise LLMResponseParseError(
-                            f"Неожиданная структура ответа: {data}"
-                        ) from e
-
-                    result = _extract_json(content)
-                    return result
-
-                except httpx.TimeoutException as e:
-                    last_error = e
-                    logger.warning(
-                        "Таймаут на попытке {}/{}".format(attempt, self.max_retries)
-                    )
-
-                except httpx.HTTPError as e:
-                    last_error = e
-                    logger.warning(
-                        "Ошибка запроса на попытке {}/{}: {}".format(
-                            attempt, self.max_retries, e
-                        )
-                    )
-
-                except LLMResponseParseError as e:
-                    last_error = e
-                    logger.warning(
-                        "Ошибка парсинга ответа на попытке {}/{}: {}".format(
-                            attempt, self.max_retries, e
-                        )
-                    )
-
-        raise LLMRequestError(
-            f"Превышено количество попыток ({self.max_retries})"
-        ) from last_error
+        return _extract_json(content)
 
 
 client = LLMClient()
@@ -207,7 +198,7 @@ if __name__ == "__main__":
                 "type": "object",
                 "properties": {"code": {"type": "string"}},
                 "required": ["code"],
-            },
+            }
         )
         print(result)
 

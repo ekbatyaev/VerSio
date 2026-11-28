@@ -93,7 +93,6 @@ async def translate_segments(
         {
             "type": "text",
             "text": (
-                f"Информация про книгу:\n{book_description or 'Описания не найдено.'}\n"
                 f"Контекст предыдущего отрывка: {context}\n"
                 f"Важная для перевода информация: {specific}\n"
                 "---\n\n"

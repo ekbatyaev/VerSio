@@ -3,5 +3,100 @@ services:
     build: .
     env_file: .env
 
+    volumes:
+      - models:/models
+
+    healthcheck:
+      test: ["CMD-SHELL", "test -s /models/${MAIN_MODEL_FILE} && test -s /models/${SUB_MODEL_FILE}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 30m
+
+    restart: unless-stopped
+
+  main-model:
+    image: ghcr.io/ggml-org/llama.cpp:server-${LLAMA_VERSION}
+
+    environment:
+      LLAMA_API_KEY: ${MODELS_API_KEY:?Required}
+
+    volumes:
+      - models:/models:ro
+
+    depends_on:
+      app:
+        condition: service_healthy
+
+    command:
+      - -m
+      - /models/${MAIN_MODEL_FILE}
+      - --alias
+      - ${MAIN_MODEL_ALIAS}
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - -c
+      - "${MAIN_MODEL_CTX_SIZE}"
+      - -np
+      - "${MAIN_MODEL_PARALLEL}"
+      - --kv-unified
+      - --timeout
+      - "${MAIN_MODEL_TIMEOUT}"
+      - --jinja
+      - -ngl
+      - "${MAIN_MODEL_GPU_LAYERS}"
+      - -fa
+      - "on"
+      - -b
+      - "${MAIN_MODEL_BATCH_SIZE}"
+      - -ub
+      - "${MAIN_MODEL_UBATCH_SIZE}"
+      - -ctk
+      - "${MAIN_MODEL_CACHE_TYPE_K}"
+      - -ctv
+      - "${MAIN_MODEL_CACHE_TYPE_V}"
+      - --metrics
+
+    restart: unless-stopped
+
+  sub-model:
+    image: ghcr.io/ggml-org/llama.cpp:server-${LLAMA_VERSION}
+
+    environment:
+      LLAMA_API_KEY: ${MODELS_API_KEY:?Required}
+
+    volumes:
+      - models:/models:ro
+
+    depends_on:
+      app:
+        condition: service_healthy
+
+    command:
+      - -m
+      - /models/${SUB_MODEL_FILE}
+      - --alias
+      - ${SUB_MODEL_ALIAS}
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8081"
+      - -c
+      - "${SUB_MODEL_CTX_SIZE}"
+      - -np
+      - "${SUB_MODEL_PARALLEL}"
+      - -t
+      - "${SUB_MODEL_THREADS}"
+      - -ngl
+      - "${SUB_MODEL_GPU_LAYERS}"
+      - --reasoning
+      - "off"
+      - --jinja
+      - --metrics
+
+    restart: unless-stopped
+
 volumes:
   models:

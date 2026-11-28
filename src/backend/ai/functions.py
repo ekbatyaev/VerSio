@@ -43,7 +43,6 @@ async def _process_epub(
         nonlocal done_chapters
         logger.info(f"Старт обработки {i} из {n} частей документа")
         body: str = chapter.body()
-
         tags_result: EpubBodyTagsHiding = await process_tags(body)
         restored_body = restore_tags(tags_result)
         if restored_body != body:

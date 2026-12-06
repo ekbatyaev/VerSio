@@ -1,6 +1,6 @@
 import asyncio
 from src.backend.ai.models.schemas import ModelInitConfig
-from src.settings import settings, logger
+from src.settings import settings, logger, BASE_DIR
 from pathlib import Path
 from huggingface_hub import hf_hub_download
 
@@ -12,7 +12,6 @@ async def download_model(config: ModelInitConfig) -> Path:
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
 
     model_path = MODELS_DIR / config.filename
-
     if model_path.is_file() and model_path.stat().st_size > 0:
         logger.info(f"MODEL EXISTS | {config.filename}")
         return model_path

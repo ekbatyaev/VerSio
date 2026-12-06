@@ -1,5 +1,6 @@
 from typing import Final
-from src.backend.ai.client import client, LLMResponseParseError
+from src.backend.ai.client import sub_model_client as client
+from src.backend.ai.errors import LLMResponseParseError
 from src.backend.ai.schemas import TranslateBatch, TextSegment
 from src.settings import logger
 

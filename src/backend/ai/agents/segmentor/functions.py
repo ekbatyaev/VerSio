@@ -1,4 +1,4 @@
-from src.backend.ai.client import client
+from src.backend.ai.client import sub_model_client as client
 from src.backend.ai.schemas import TextSegment, TranslateBatch
 from src.backend.ai.agents.segmentor.task import cut_pieces
 from src.settings import settings

@@ -4,10 +4,10 @@ services:
     env_file: .env
 
     volumes:
-      - models:/models
+      - ./src/backend/ai/models/storage:${MODELS_PATH}
 
     healthcheck:
-      test: ["CMD-SHELL", "test -s /models/${MAIN_MODEL_FILE} && test -s /models/${SUB_MODEL_FILE}"]
+      test: ["CMD-SHELL", "test -s ${MODELS_PATH}/${MAIN_MODEL_FILE} && test -s ${MODELS_PATH}/${SUB_MODEL_FILE}"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -22,7 +22,7 @@ services:
       LLAMA_API_KEY: ${MODELS_API_KEY:?Required}
 
     volumes:
-      - models:/models:ro
+      - ./src/backend/ai/models/storage:${MODELS_PATH}:ro
 
     depends_on:
       app:
@@ -30,7 +30,7 @@ services:
 
     command:
       - -m
-      - /models/${MAIN_MODEL_FILE}
+      - ${MODELS_PATH}/${MAIN_MODEL_FILE}
       - --alias
       - ${MAIN_MODEL_ALIAS}
       - --host
@@ -68,7 +68,7 @@ services:
       LLAMA_API_KEY: ${MODELS_API_KEY:?Required}
 
     volumes:
-      - models:/models:ro
+      - ./src/backend/ai/models/storage:${MODELS_PATH}:ro
 
     depends_on:
       app:
@@ -76,7 +76,7 @@ services:
 
     command:
       - -m
-      - /models/${SUB_MODEL_FILE}
+      - ${MODELS_PATH}/${SUB_MODEL_FILE}
       - --alias
       - ${SUB_MODEL_ALIAS}
       - --host

@@ -1,6 +1,6 @@
 import json
 from typing import Final
-from src.backend.ai.client import client
+from src.backend.ai.client import main_model_client as client
 from src.settings import settings, logger
 from src.backend.ai.schemas import TextSegment
 from src.backend.ai.agents.translator.functions import TranslationStatus

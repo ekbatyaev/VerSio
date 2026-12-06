@@ -5,21 +5,10 @@ from dataclasses import dataclass, field
 from typing import Any, Optional
 import httpx
 from src.settings import settings, logger
+from src.backend.ai.errors import LLMResponseParseError, LLMRequestError
 
 
 _CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE | re.MULTILINE)
-
-
-class LLMClientError(Exception):
-    """Базовое исключение клиента."""
-
-
-class LLMRequestError(LLMClientError):
-    """Не удалось получить корректный ответ после всех попыток."""
-
-
-class LLMResponseParseError(LLMClientError):
-    """Ответ модели пришёл, но его не удалось распарсить в ожидаемый формат."""
 
 
 def web_send_with_retries(func):
@@ -81,7 +70,7 @@ def _extract_json(content: str) -> Any:
 
 @dataclass
 class LLMClient:
-    api_key: str = settings.llm_api_key
+    api_key: str = settings.models_api_key
     api_base: str = settings.llm_base_url
     model_name: str = settings.llm_model_name
     max_tokens: int = 32000
@@ -136,11 +125,11 @@ class LLMClient:
         return payload
 
     @web_send_with_retries
-    async def count_tokens(self, text: str, port: int = 8080) -> int:
+    async def count_tokens(self, text: str) -> int:
         """Считает токены текста токенизатором модели (llama-server /tokenize)."""
         async with httpx.AsyncClient(timeout=60) as http_client:
             response = await http_client.post(
-                f"{self.api_base}{port}/tokenize",
+                f"{self.api_base}/tokenize",
                 json={"content": text},
                 headers=self._headers(),
             )
@@ -155,7 +144,6 @@ class LLMClient:
             system_prompt: Optional[str] = None,
             enable_thinking: bool = False,
             temperature: float = None,
-            port: int = 8080,
     ) -> dict:
         """Выполняет один запрос к LLM и возвращает JSON из ответа."""
         payload = self._build_payload(
@@ -168,7 +156,7 @@ class LLMClient:
 
         async with httpx.AsyncClient(timeout=self.request_timeout) as client:
             response = await client.post(
-                f"{self.api_base}{port}/v1/chat/completions",
+                f"{self.api_base}/v1/chat/completions",
                 json=payload,
                 headers=self._headers(),
             )
@@ -185,12 +173,19 @@ class LLMClient:
         return _extract_json(content)
 
 
-client = LLMClient()
+main_model_client = LLMClient(api_base=settings.main_model_url,
+                              api_key=settings.models_api_key,
+                              model_name=settings.main_model_repo,
+                              max_tokens=settings.main_model_ctx_size)
+sub_model_client = LLMClient(api_base=settings.sub_model_url,
+                             api_key=settings.models_api_key,
+                             model_name=settings.sub_model_repo,
+                             max_tokens=settings.sub_model_ctx_size)
 
 if __name__ == "__main__":
 
     async def _main() -> None:
-        result = await client.send_request(
+        result = await main_model_client.send_request(
             user_content=[
                 {"type": "text", "text": "Верни JSON с полем code = 'print(1)'"}
             ],

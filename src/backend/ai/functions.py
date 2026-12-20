@@ -1,13 +1,13 @@
 import asyncio
 from typing import Callable, Awaitable
-from src.schemas import Book, EpubBook, XmlBook
+from src.schemas import Document, EpubDocument, XmlDocument, PptxDocument
 from src.settings import logger, settings
 from src.backend.ai.schemas import EpubBodyTagsHiding, TranslateBatch
 from src.backend.ai.formats.epub import process_tags, restore_tags
 from src.backend.ai.agents.translator.functions import translate_text
 from src.backend.ai.agents.segmentor.functions import cut_piece_into_parts
 
-Processor = Callable[[Book, str, str, float], Awaitable[Book]]
+Processor = Callable[[Document, str, str, float], Awaitable[Document]]
 PROCESSORS: dict[str, Processor] = {}
 
 segmentor_semaphore = asyncio.Semaphore(settings.max_segmentor_workers)
@@ -31,11 +31,11 @@ def register_processor(*extensions: str):
 
 @register_processor(".epub")
 async def _process_epub(
-    book: EpubBook,
+    book: EpubDocument,
     language_from_translate: str,
     language_to_translate: str,
     temperature: float,
-) -> EpubBook:
+) -> EpubDocument:
     n = len(book.chapters)
     done_chapters = 0
 
@@ -78,11 +78,11 @@ async def _process_epub(
 
 @register_processor(".html")
 async def _process_html(
-    book: XmlBook,
+    book: XmlDocument,
     language_from_translate: str,
     language_to_translate: str,
     temperature: float,
-) -> XmlBook:
+) -> XmlDocument:
 
     logger.info(f"Старт обработки документа")
 
@@ -116,12 +116,59 @@ async def _process_html(
     return book
 
 
-async def ai_process(
-    book: Book,
+@register_processor(".pptx")
+async def _process_pptx(
+    document: PptxDocument,
     language_from_translate: str,
     language_to_translate: str,
     temperature: float,
-) -> Book:
+) -> PptxDocument:
+    n = len(document.slides)
+    done_segments = 0
+
+    async def process_segment(i: int, slide) -> None:
+        nonlocal done_segments
+        logger.info(f"Старт обработки {i} из {n} частей документа")
+        xml: str = slide.xml()
+        tags_result: EpubBodyTagsHiding = await process_tags(xml)
+        restored_body = restore_tags(tags_result)
+        if restored_body != xml:
+            logger.warning(
+                f"Разметка в файле была заменена (глава {i}).\n"
+                f"Собранная версия:\n{restored_body}Оригинальная версия:\n{xml}"
+            )
+        async with segmentor_semaphore:
+            batches_to_translate: list[TranslateBatch] = await cut_piece_into_parts(
+                tags_result.text_segments, settings.llm_max_chapter_segmentor_tokens
+            )
+
+        await translate_text(
+            batches=batches_to_translate,
+            language_from=language_from_translate,
+            language_to=language_to_translate,
+            book_description=document.description,
+            temperature=temperature,
+        )
+
+        new_body = restore_tags(tags_result)
+        slide.set_xml(new_body)
+
+        done_segments += 1
+        logger.info(f"Глава {i}/{n} полностью готова (завершено глав: {done_segments}/{n})")
+
+    await asyncio.gather(
+        *(process_segment(i, slide) for i, slide in enumerate(document.slides, start=1))
+    )
+
+    return document
+
+
+async def ai_process(
+    book: Document,
+    language_from_translate: str,
+    language_to_translate: str,
+    temperature: float,
+) -> Document:
 
     processor = PROCESSORS.get(book.file_type)
 

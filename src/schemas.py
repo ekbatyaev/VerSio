@@ -1,13 +1,14 @@
 from pathlib import Path
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, field_validator, Field
 from src.settings import settings
 from dataclasses import field
+from lxml import etree
 import re
 
 BODY_RE = re.compile(rb"<body\b.*?</body>", re.S)
 
 
-class Book(BaseModel):
+class Document(BaseModel):
     file_type: str
     source_path: Path
     title: str | None = None
@@ -49,7 +50,7 @@ class EpubChapter(BaseModel):
         )
 
 
-class EpubBook(Book):
+class EpubDocument(Document):
     opf_path: str
     chapters: list[EpubChapter] = field(default_factory=list)
 
@@ -63,14 +64,14 @@ class XmlMetadataParsing(BaseModel):
     source: bytes
 
 
-class XmlBook(Book):
+class XmlDocument(Document):
     doctype: str = "1.0"
     charset: str = "utf-8"
 
     source: bytes = field(repr=False)  # исходный файл байт в байт
     result: bytes | None = field(
         default=None, repr=False
-    )  # глава после твоей обработки
+    )
 
     def body(self) -> str:
         """<body …>…</body> как есть в файле, строкой."""
@@ -82,3 +83,33 @@ class XmlBook(Book):
         self.result = (
             self.source[: m.start()] + new_body.encode(self.charset) + self.source[m.end():]
         )
+
+
+class PptxSlide(BaseModel):
+    index: int
+    path: str
+    slide_id: str
+    relationship_id: str
+
+    source: bytes = Field(repr=False)
+    result: bytes | None = Field(default=None, repr=False)
+
+    def xml(self) -> str:
+        """Возвращает исходный XML слайда."""
+        return self.source.decode("utf-8")
+
+    def set_xml(self, new_xml: str) -> None:
+        """Проверяет и сохраняет изменённый XML слайда."""
+        result = new_xml.encode("utf-8")
+
+        etree.fromstring(
+            result,
+            parser=etree.XMLParser(resolve_entities=False),
+        )
+
+        self.result = result
+
+
+class PptxDocument(Document):
+    presentation_path: str
+    slides: list[PptxSlide] = field(default_factory=list)

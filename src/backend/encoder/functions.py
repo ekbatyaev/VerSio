@@ -2,11 +2,11 @@ import asyncio
 import zipfile
 from pathlib import Path
 from typing import Callable
-from src.schemas import Book, XmlBook, EpubBook
+from src.schemas import Document, XmlDocument, EpubDocument
 from src.settings import settings, logger
 from src.backend.encoder.formats import epub, html
 
-Encoder = Callable[[Book, Path], Path]
+Encoder = Callable[[Document, Path], Path]
 ENCODERS: dict[str, Encoder] = {}
 
 
@@ -27,7 +27,7 @@ def register_encoder(*extensions: str):
 
 
 @register_encoder(".epub")
-def _encode_epub(book: EpubBook, target: Path) -> Path:
+def _encode_epub(book: EpubDocument, target: Path) -> Path:
 
     replacements = {
         chapter.path: chapter.result
@@ -47,7 +47,7 @@ def _encode_epub(book: EpubBook, target: Path) -> Path:
 
 
 @register_encoder(".html")
-def _encode_html(book: XmlBook, target: Path) -> Path:
+def _encode_html(book: XmlDocument, target: Path) -> Path:
 
     try:
         html.write_html(target, book)
@@ -58,7 +58,7 @@ def _encode_html(book: XmlBook, target: Path) -> Path:
     return target
 
 
-async def file_encoder(book: Book, target: Path | None = None) -> Path:
+async def file_encoder(book: Document, target: Path | None = None) -> Path:
     source = book.source_path
     target = Path(target) if target else source.with_stem(f"{source.stem}_translated")
     if target.resolve() == source.resolve():

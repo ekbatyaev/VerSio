@@ -2,11 +2,11 @@ import asyncio
 import zipfile
 from pathlib import Path
 from typing import Callable
-from src.schemas import Book, EpubBook, XmlBook
+from src.schemas import Document, EpubDocument, XmlDocument, PptxDocument
 from src.settings import settings, logger
-from src.backend.decoder.formats import epub, html
+from src.backend.decoder.formats import epub, html, pptx
 
-Decoder = Callable[[Path], Book]
+Decoder = Callable[[Path], Document]
 DECODERS: dict[str, Decoder] = {}
 
 
@@ -27,13 +27,13 @@ def register_decoder(*extensions: str):
 
 
 @register_decoder(".epub")
-def _decode_epub(path: Path) -> Book:
+def _decode_epub(path: Path) -> Document:
     try:
 
         with zipfile.ZipFile(path) as zf:
             opf_path = epub.find_opf(zf)
             opf = epub.read_xml(zf, opf_path)
-            return EpubBook(
+            return EpubDocument(
                 file_type=".epub",
                 source_path=path,
                 opf_path=opf_path,
@@ -48,11 +48,11 @@ def _decode_epub(path: Path) -> Book:
 
 
 @register_decoder(".html")
-def _decode_html(path: Path) -> Book:
+def _decode_html(path: Path) -> Document:
     try:
         html_metadata = html.read_metadata(path)
 
-        return XmlBook(
+        return XmlDocument(
             file_type=".html",
             source_path=path,
             title=html_metadata.title_file,
@@ -67,7 +67,33 @@ def _decode_html(path: Path) -> Book:
         raise DecodeError(f"Файл не найден: {path}") from e
 
 
-async def file_decoder(file_path: str | Path) -> Book:
+@register_decoder(".pptx")
+def _decode_pptx(path: Path) -> Document:
+    try:
+        with zipfile.ZipFile(path) as zf:
+            presentation_path = pptx.find_presentation(zf)
+            presentation = pptx.read_xml(zf, presentation_path)
+
+            return PptxDocument(
+                file_type=".pptx",
+                source_path=path,
+                presentation_path=presentation_path,
+                slides=pptx.read_slides(
+                    zf, presentation, presentation_path
+                ),
+                **pptx.read_metadata(zf),
+            )
+
+    except FileNotFoundError as e:
+        raise DecodeError(f"Файл не найден: {path}") from e
+
+    except zipfile.BadZipFile as e:
+        raise DecodeError(
+            f"{path.name} не открывается как ZIP — это не PPTX"
+        ) from e
+
+
+async def file_decoder(file_path: str | Path) -> Document:
     path = Path(file_path)
     extension = path.suffix.lower()
 

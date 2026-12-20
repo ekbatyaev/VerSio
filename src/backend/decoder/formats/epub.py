@@ -1,10 +1,10 @@
 import zipfile
-from io import BytesIO
 import posixpath
 from urllib.parse import unquote
 from lxml import etree
 from src.schemas import EpubChapter, BODY_RE
 from src.settings import logger
+from src.backend.decoder.formats.functions import read_xml, read_bytes, parse_xml, DocumentDecodeError
 
 NS = {
     "container": "urn:oasis:names:tc:opendocument:xmlns:container",
@@ -13,40 +13,13 @@ NS = {
     "xhtml": "http://www.w3.org/1999/xhtml",
 }
 
-XML_PARSER = etree.XMLParser(resolve_entities=False)
-
-
-class EpubDecodeError(Exception):
-    """Файл не удалось разобрать: битый архив, нет нужных файлов, невалидный XML."""
-
-
-def read_bytes(zf: zipfile.ZipFile, name: str) -> bytes:
-    """Файл из архива байт в байт."""
-    try:
-        return zf.read(name)
-    except KeyError as e:
-        raise EpubDecodeError(f"В архиве нет файла {name}") from e
-
-
-def parse_xml(data: bytes, name: str) -> etree._ElementTree:
-    """Разбирает уже прочитанные байты. data при этом не меняется."""
-    try:
-        return etree.parse(BytesIO(data), XML_PARSER)
-    except etree.XMLSyntaxError as e:
-        raise EpubDecodeError(f"Невалидный XML в {name}: {e}") from e
-
-
-def read_xml(zf: zipfile.ZipFile, name: str) -> etree._ElementTree:
-    """Читает XML-файл из архива как есть, ничего не пересобирая."""
-    return parse_xml(read_bytes(zf, name), name)
-
 
 def find_opf(zf: zipfile.ZipFile) -> str:
     """META-INF/container.xml указывает, где лежит OPF — описание книги."""
     container = read_xml(zf, "META-INF/container.xml")
     rootfile = container.find(".//container:rootfile", NS)
     if rootfile is None or not rootfile.get("full-path"):
-        raise EpubDecodeError("В container.xml не указан путь к OPF")
+        raise DocumentDecodeError("В container.xml не указан путь к OPF")
     return rootfile.get("full-path")
 
 
@@ -106,7 +79,7 @@ def read_chapters(
         tree = parse_xml(source, path)  # заодно проверяем, что XML валиден
 
         if not BODY_RE.search(source):
-            raise EpubDecodeError(f"В {path} не найден <body>…</body>")
+            raise DocumentDecodeError(f"В {path} не найден <body>…</body>")
 
         chapter = EpubChapter(
             index=len(chapters),
@@ -120,5 +93,5 @@ def read_chapters(
         chapters.append(chapter)
 
     if not chapters:
-        raise EpubDecodeError("В spine нет ни одной главы")
+        raise DocumentDecodeError("В spine нет ни одной главы")
     return chapters

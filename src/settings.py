@@ -64,12 +64,11 @@ class Settings(BaseSettings):
     llm_model_name: str = "gemma-4-12b-it-Q4_K_M"
     llm_timeout: float = 600
 
-    llm_max_chapter_segmentor_tokens: int = 4500
+    llm_max_segmentor_tokens: int = 4500
     llm_max_translator_tokens: int = 1200
 
     max_characters_text_tag: int = 400
 
-    max_chapter_segmentor_workers: int = 1
     max_segmentor_workers: int = 1
     max_translate_workers: int = 4
 

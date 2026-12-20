@@ -1,16 +1,16 @@
 import asyncio
 from typing import Callable, Awaitable
-from src.schemas import Book, EpubBook
+from src.schemas import Book, EpubBook, XmlBook
 from src.settings import logger, settings
 from src.backend.ai.schemas import EpubBodyTagsHiding, TranslateBatch
 from src.backend.ai.formats.epub import process_tags, restore_tags
 from src.backend.ai.agents.translator.functions import translate_text
-from src.backend.ai.agents.segmentor.functions import cut_chapter_into_parts
+from src.backend.ai.agents.segmentor.functions import cut_piece_into_parts
 
 Processor = Callable[[Book, str, str, float], Awaitable[Book]]
 PROCESSORS: dict[str, Processor] = {}
 
-chapter_segmentor_semaphore = asyncio.Semaphore(settings.max_chapter_segmentor_workers)
+segmentor_semaphore = asyncio.Semaphore(settings.max_segmentor_workers)
 
 
 class ProcessingError(Exception):
@@ -50,8 +50,8 @@ async def _process_epub(
                 f"Разметка в файле была заменена (глава {i}).\n"
                 f"Собранная версия:\n{restored_body}Оригинальная версия:\n{body}"
             )
-        async with chapter_segmentor_semaphore:
-            batches_to_translate: list[TranslateBatch] = await cut_chapter_into_parts(
+        async with segmentor_semaphore:
+            batches_to_translate: list[TranslateBatch] = await cut_piece_into_parts(
                 tags_result.text_segments, settings.llm_max_chapter_segmentor_tokens
             )
 
@@ -73,6 +73,46 @@ async def _process_epub(
         *(process_chapter(i, chapter) for i, chapter in enumerate(book.chapters, start=1))
     )
 
+    return book
+
+
+@register_processor(".html")
+async def _process_html(
+    book: XmlBook,
+    language_from_translate: str,
+    language_to_translate: str,
+    temperature: float,
+) -> XmlBook:
+
+    logger.info(f"Старт обработки документа")
+
+    body: str = book.body()
+    tags_result: EpubBodyTagsHiding = await process_tags(body)
+    restored_body = restore_tags(tags_result)
+
+    if restored_body != body:
+        logger.warning(
+            f"Разметка в файле была заменена.\n"
+            f"Собранная версия:\n{restored_body}Оригинальная версия:\n{body}"
+        )
+
+    async with segmentor_semaphore:
+        batches_to_translate: list[TranslateBatch] = await cut_piece_into_parts(
+            tags_result.text_segments, settings.llm_max_segmentor_tokens
+        )
+
+    await translate_text(
+        batches=batches_to_translate,
+        language_from=language_from_translate,
+        language_to=language_to_translate,
+        book_description=book.description,
+        temperature=temperature,
+    )
+
+    new_body = restore_tags(tags_result)
+    book.set_body(new_body)
+
+    logger.info(f"Файл полностью переведен")
     return book
 
 

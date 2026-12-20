@@ -31,7 +31,7 @@ async def get_translated_book(
 async def main():
     print(
         await get_translated_book(
-            settings.temp_files_path / "Molot_Vulkana.epub",
+            settings.temp_files_path / "html_text.html",
             "Russian",
             "English",
             0.4

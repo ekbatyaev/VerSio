@@ -2,9 +2,9 @@ import asyncio
 import zipfile
 from pathlib import Path
 from typing import Callable
-from src.schemas import Book, EpubBook
+from src.schemas import Book, EpubBook, XmlBook
 from src.settings import settings, logger
-from src.backend.decoder.formats import epub
+from src.backend.decoder.formats import epub, html
 
 Decoder = Callable[[Path], Book]
 DECODERS: dict[str, Decoder] = {}
@@ -47,6 +47,26 @@ def _decode_epub(path: Path) -> Book:
         raise DecodeError(f"{path.name} не открывается как ZIP — это не EPUB") from e
 
 
+@register_decoder(".html")
+def _decode_html(path: Path) -> Book:
+    try:
+        html_metadata = html.read_metadata(path)
+
+        return XmlBook(
+            file_type=".html",
+            source_path=path,
+            title=html_metadata.title_file,
+            language=html_metadata.language,
+            doctype=html_metadata.doctype,
+            charset=html_metadata.charset,
+            creators=[html_metadata.creator] if html_metadata.creator else [],
+            source=html_metadata.source
+        )
+
+    except FileNotFoundError as e:
+        raise DecodeError(f"Файл не найден: {path}") from e
+
+
 async def file_decoder(file_path: str | Path) -> Book:
     path = Path(file_path)
     extension = path.suffix.lower()
@@ -73,16 +93,18 @@ async def file_decoder(file_path: str | Path) -> Book:
 
 
 async def main():
-    book = await file_decoder(settings.temp_files_path / "Molot_Vulkana.epub")
-    print("Название:", book.title)
-    print("Авторы:  ", book.creators)
-    print("Язык:    ", book.language)
-    print("Описание:", book.description)
-    print("OPF:     ", book.opf_path)
-    print("Главы в порядке чтения:")
-    for chapter in book.chapters:
-        print(chapter.title)
-        print(chapter.body())
+    book = await file_decoder(settings.temp_files_path / "html_text.html")
+    from pprint import pprint
+    pprint(book)
+    # print("Название:", book.title)
+    # print("Авторы:  ", book.creators)
+    # print("Язык:    ", book.language)
+    # print("Описание:", book.description)
+    # print("OPF:     ", book.opf_path)
+    # print("Главы в порядке чтения:")
+    # for chapter in book.chapters:
+    #     print(chapter.title)
+    #     print(chapter.body())
 
 
 if __name__ == "__main__":

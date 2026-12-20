@@ -52,3 +52,33 @@ class EpubChapter(BaseModel):
 class EpubBook(Book):
     opf_path: str
     chapters: list[EpubChapter] = field(default_factory=list)
+
+
+class XmlMetadataParsing(BaseModel):
+    title_file: str
+    language: str
+    doctype: str = "1.0"
+    charset: str = "utf-8"
+    creator: str = None
+    source: bytes
+
+
+class XmlBook(Book):
+    doctype: str = "1.0"
+    charset: str = "utf-8"
+
+    source: bytes = field(repr=False)  # исходный файл байт в байт
+    result: bytes | None = field(
+        default=None, repr=False
+    )  # глава после твоей обработки
+
+    def body(self) -> str:
+        """<body …>…</body> как есть в файле, строкой."""
+        return BODY_RE.search(self.source).group().decode(self.charset)
+
+    def set_body(self, new_body: str) -> None:
+        """Подставляет новый <body> на место старого. Всё вне body не трогается."""
+        m = BODY_RE.search(self.source)
+        self.result = (
+            self.source[: m.start()] + new_body.encode(self.charset) + self.source[m.end():]
+        )

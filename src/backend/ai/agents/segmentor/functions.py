@@ -40,7 +40,7 @@ def find_best_cut(segments: list[TextSegment]) -> int:
     return max(candidates or range(len(segments) - 1), key=gap)
 
 
-async def cut_chapter_into_parts(
+async def cut_piece_into_parts(
     segments: list[TextSegment], budget: int
 ) -> list[TranslateBatch]:
     text = format_window(segments, 0, len(segments))
@@ -51,8 +51,8 @@ async def cut_chapter_into_parts(
 
     cut = find_best_cut(segments)
     first, second = await asyncio.gather(
-        cut_chapter_into_parts(segments[: cut + 1], budget),
-        cut_chapter_into_parts(segments[cut + 1:], budget)
+        cut_piece_into_parts(segments[: cut + 1], budget),
+        cut_piece_into_parts(segments[cut + 1:], budget)
     )
     return first + second
 
@@ -133,4 +133,4 @@ if __name__ == "__main__":
             tag_name="TEXT[11]", original_text="—\xa0Попытаюсь.", translated_text=None
         ),
     ]
-    print(asyncio.run(cut_chapter_into_parts(text_segments, 1000)))
+    print(asyncio.run(cut_piece_into_parts(text_segments, 1000)))

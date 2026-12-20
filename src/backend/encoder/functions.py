@@ -2,9 +2,9 @@ import asyncio
 import zipfile
 from pathlib import Path
 from typing import Callable
-from src.schemas import Book
+from src.schemas import Book, XmlBook, EpubBook
 from src.settings import settings, logger
-from src.backend.encoder.formats import epub
+from src.backend.encoder.formats import epub, html
 
 Encoder = Callable[[Book, Path], Path]
 ENCODERS: dict[str, Encoder] = {}
@@ -27,7 +27,7 @@ def register_encoder(*extensions: str):
 
 
 @register_encoder(".epub")
-def _encode_epub(book: Book, target: Path) -> Path:
+def _encode_epub(book: EpubBook, target: Path) -> Path:
 
     replacements = {
         chapter.path: chapter.result
@@ -39,6 +39,18 @@ def _encode_epub(book: Book, target: Path) -> Path:
 
     try:
         epub.write_epub(book.source_path, target, replacements)
+    except FileNotFoundError as e:
+        raise EncodeError(f"Исходный файл не найден: {book.source_path}") from e
+    except zipfile.BadZipFile as e:
+        raise EncodeError(f"{book.source_path.name} не открывается как ZIP") from e
+    return target
+
+
+@register_encoder(".html")
+def _encode_html(book: XmlBook, target: Path) -> Path:
+
+    try:
+        html.write_html(target, book)
     except FileNotFoundError as e:
         raise EncodeError(f"Исходный файл не найден: {book.source_path}") from e
     except zipfile.BadZipFile as e:

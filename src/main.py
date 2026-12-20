@@ -1,4 +1,4 @@
-from src.routers import _get_translated_book
+from src.routers import get_translated_book
 from src.settings import settings, logger
 from src.backend.ai.models.init import load_models
 from src.backend.ai.models.health import wait_for_models_api
@@ -14,7 +14,7 @@ async def service_init():
 
     logger.info("SERVICE INITIALIZATION DONE")
 
-    await _get_translated_book(
+    await get_translated_book(
         settings.temp_files_path / "Molot_Vulkana.epub",
         "Russian",
         "English",

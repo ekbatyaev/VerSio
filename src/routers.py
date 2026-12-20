@@ -6,7 +6,7 @@ from src.backend.encoder.functions import file_encoder
 from src.backend.ai.functions import ai_process
 
 
-async def _get_translated_book(
+async def get_translated_book(
     file_path: str | Path,
     language_from_translate: str,
     language_to_translate: str,
@@ -30,7 +30,7 @@ async def _get_translated_book(
 
 async def main():
     print(
-        await _get_translated_book(
+        await get_translated_book(
             settings.temp_files_path / "Molot_Vulkana.epub",
             "Russian",
             "English",
